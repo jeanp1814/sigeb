@@ -1,15 +1,16 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
-import java.time.LocalDate;
+import java.sql.SQLException;
+import java.util.ArrayList;
 
 public class VentanaConsultarPrestamos extends JFrame implements ActionListener {
-    private Biblioteca biblioteca;
+    private PrestamoServicio servicio;
     private JComboBox<String> filtro = new JComboBox<>(new String[]{"Historial", "Pendientes", "Vencidos"});
     private JTextArea listado = new JTextArea();
 
-    public VentanaConsultarPrestamos(Biblioteca biblioteca) {
-        this.biblioteca = biblioteca;
+    public VentanaConsultarPrestamos(PrestamoServicio servicio) {
+        this.servicio = servicio;
         setTitle("SIGEB - ConsultarPrestamos");
         setSize(700, 450);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -25,19 +26,21 @@ public class VentanaConsultarPrestamos extends JFrame implements ActionListener 
     public void actionPerformed(ActionEvent evento) {
         mostrar();
     }
+
+    // Cada fila de la base es un ejemplar prestado (columnas descritas en PrestamoDAO)
     private void mostrar() {
         listado.setText("");
-        for (Prestamo prestamo : biblioteca.getPrestamos()) {
-            for (DetallePrestamo detalle : prestamo.getDetalles()) {
-                boolean incluir = filtro.getSelectedIndex() == 0
-                        || (filtro.getSelectedIndex() == 1 && detalle.getFechaDevolucion() == null)
-                        || (filtro.getSelectedIndex() == 2 && detalle.estaVencido(LocalDate.now()));
-                if (incluir) listado.append("Prestamo: " + prestamo.getIdPrestamo()
-                        + " | Lector: " + prestamo.getLector().getNombres()
-                        + " | Ejemplar: " + detalle.getEjemplar().getCodigoInventario()
-                        + " | Limite: " + detalle.getFechaLimite()
-                        + " | Devolucion: " + detalle.getFechaDevolucion() + "\n");
+        try {
+            ArrayList<Object[]> filas;
+            if (filtro.getSelectedIndex() == 1) filas = servicio.pendientes();
+            else if (filtro.getSelectedIndex() == 2) filas = servicio.vencidos();
+            else filas = servicio.historial();
+            for (Object[] fila : filas) {
+                listado.append("Prestamo: " + fila[0] + " | Lector: " + fila[3] + " | Ejemplar: " + fila[6]
+                        + " | Limite: " + fila[8] + " | Devolucion: " + (fila[9] == null ? "pendiente" : fila[9]) + "\n");
             }
+        } catch (SQLException error) {
+            JOptionPane.showMessageDialog(this, error.getMessage());
         }
     }
 }
