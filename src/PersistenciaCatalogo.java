@@ -1,126 +1,47 @@
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.io.File;
+import java.sql.Connection;
 
-final class PersistenciaCatalogo {
-    static final String AUTORES = "autores.txt";
-    static final String CATEGORIAS = "categorias.txt";
-    static final String LIBROS = "libros.txt";
-    static final String EJEMPLARES = "ejemplares.txt";
-
-    private PersistenciaCatalogo() {
-    }
-
-    static void cargar(Path directorio, Biblioteca biblioteca) throws IOException {
-        Map<Integer, Autor> autores = new HashMap<>();
-        Map<Integer, Categoria> categorias = new HashMap<>();
-        for (Autor autor : biblioteca.getAutores()) {
-            autores.put(autor.getIdAutor(), autor);
-        }
-        for (Categoria categoria : biblioteca.getCategorias()) {
-            categorias.put(categoria.getIdCategoria(), categoria);
-        }
-        ArchivoTexto.leer(directorio.resolve(AUTORES), 2, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            Autor autor = new Autor(id, campos[1]);
-            ArchivoTexto.indexar(autores, id, autor, "autor");
-            biblioteca.registrarAutor(autor);
-        });
-        ArchivoTexto.leer(directorio.resolve(CATEGORIAS), 3, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            Categoria categoria = new Categoria(id, campos[1], campos[2]);
-            ArchivoTexto.indexar(categorias, id, categoria, "categoría");
-            biblioteca.registrarCategoria(categoria);
-        });
-        Map<Integer, Libro> librosNuevos = cargarLibros(directorio, biblioteca, autores, categorias);
-        cargarEjemplares(directorio, biblioteca, librosNuevos);
-    }
-
-    private static Map<Integer, Libro> cargarLibros(Path directorio, Biblioteca biblioteca,
-            Map<Integer, Autor> autores, Map<Integer, Categoria> categorias) throws IOException {
-        Map<Integer, Libro> librosNuevos = new HashMap<>();
-        Set<Integer> ids = new HashSet<>();
-        Set<String> isbns = new HashSet<>();
-        for (Libro libro : biblioteca.getLibros()) {
-            ids.add(libro.getIdLibro());
-            isbns.add(libro.getIsbn());
-        }
-        ArchivoTexto.leer(directorio.resolve(LIBROS), 7, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            if (!ids.add(id) || !isbns.add(campos[1])) {
-                throw new IllegalArgumentException("ID o ISBN de libro repetido.");
-            }
-            Categoria categoria = ArchivoTexto.buscar(categorias, campos[5], "categoría");
-            Libro libro = new Libro(id, campos[1], campos[2], campos[3], Integer.parseInt(campos[4]), categoria);
-            if (!campos[6].isEmpty()) {
-                Set<Integer> idsAutores = new HashSet<>();
-                for (String campo : campos[6].split(",", -1)) {
-                    Autor autor = ArchivoTexto.buscar(autores, campo, "autor");
-                    if (!idsAutores.add(autor.getIdAutor())) {
-                        throw new IllegalArgumentException("Autor repetido en el libro.");
-                    }
-                    libro.agregarAutor(autor);
+public class PersistenciaCatalogo {
+    public void importar(Connection conexion, File carpeta) {
+        String[] nombres = {"autores.txt", "categorias.txt", "libros.txt", "ejemplares.txt"};
+        int[] columnas = {2, 3, 7, 5};
+        for (int archivo = 0; archivo < nombres.length; archivo++) {
+            int numero = 0;
+            for (String[] c : ArchivoTexto.leer(new File(carpeta, nombres[archivo]), columnas[archivo])) {
+                numero++;
+                try {
+                    insertar(conexion, archivo, c);
+                } catch (RuntimeException error) {
+                    throw ArchivoTexto.errorFila(nombres[archivo], numero, error);
                 }
             }
-            librosNuevos.put(id, libro);
-            biblioteca.registrarLibro(libro);
-        });
-        return librosNuevos;
-    }
-
-    private static void cargarEjemplares(Path directorio, Biblioteca biblioteca,
-            Map<Integer, Libro> librosNuevos) throws IOException {
-        Set<Integer> ids = new HashSet<>();
-        Set<String> codigos = new HashSet<>();
-        for (Libro libro : biblioteca.getLibros()) {
-            for (Ejemplar ejemplar : libro.getEjemplares()) {
-                ids.add(ejemplar.getIdEjemplar());
-                codigos.add(ejemplar.getCodigoInventario());
-            }
         }
-        ArchivoTexto.leer(directorio.resolve(EJEMPLARES), 5, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            if (!ids.add(id) || !codigos.add(campos[2])) {
-                throw new IllegalArgumentException("ID o código de ejemplar repetido.");
-            }
-            Libro libro = ArchivoTexto.buscar(librosNuevos, campos[1], "libro de la carga");
-            Ejemplar ejemplar = new Ejemplar(id, campos[2], campos[3]);
-            ejemplar.cambiarEstado(campos[4]);
-            libro.agregarEjemplar(ejemplar);
-        });
     }
 
-    static void guardar(Path directorio, Biblioteca biblioteca) throws IOException {
-        ArchivoTexto.escribir(directorio.resolve(AUTORES), salida -> {
-            for (Autor autor : biblioteca.getAutores()) {
-                ArchivoTexto.fila(salida, autor.getIdAutor(), autor.getNombreCompleto());
-            }
-        });
-        ArchivoTexto.escribir(directorio.resolve(CATEGORIAS), salida -> {
-            for (Categoria categoria : biblioteca.getCategorias()) {
-                ArchivoTexto.fila(salida, categoria.getIdCategoria(), categoria.getNombre(), categoria.getDescripcion());
-            }
-        });
-        ArchivoTexto.escribir(directorio.resolve(LIBROS), salida -> {
-            for (Libro libro : biblioteca.getLibros()) {
-                String autores = libro.getAutores().stream()
-                        .map(autor -> Integer.toString(autor.getIdAutor()))
-                        .collect(Collectors.joining(","));
-                ArchivoTexto.fila(salida, libro.getIdLibro(), libro.getIsbn(), libro.getTitulo(),
-                        libro.getEditorial(), libro.getAñoPublicacion(), libro.getCategoria().getIdCategoria(), autores);
-            }
-        });
-        ArchivoTexto.escribir(directorio.resolve(EJEMPLARES), salida -> {
-            for (Libro libro : biblioteca.getLibros()) {
-                for (Ejemplar ejemplar : libro.getEjemplares()) {
-                    ArchivoTexto.fila(salida, ejemplar.getIdEjemplar(), libro.getIdLibro(),
-                            ejemplar.getCodigoInventario(), ejemplar.getUbicacion(), ejemplar.getEstado());
+    private void insertar(Connection conexion, int archivo, String[] c) {
+        int id = Integer.parseInt(c[0]);
+        CatalogoDAO catalogo = new CatalogoDAO();
+        if (archivo == 0) {
+            catalogo.insertarAutor(conexion, new Autor(id, c[1]));
+        } else if (archivo == 1) {
+            catalogo.insertarCategoria(conexion, new Categoria(id, c[1], c[2]));
+        } else if (archivo == 2) {
+            ConexionBD.cambiarUnaFila(conexion,
+                    "INSERT INTO libros (id_libro, isbn, titulo, editorial, `año_publicacion`, id_categoria) VALUES (?, ?, ?, ?, ?, ?)",
+                    id, c[1], c[2], c[3], Integer.parseInt(c[4]), Integer.parseInt(c[5]));
+            if (!c[6].isEmpty()) {
+                for (String autor : c[6].split(",", -1)) {
+                    catalogo.asignarAutor(conexion, id, Integer.parseInt(autor));
                 }
             }
-        });
+        } else {
+            if (!c[4].equals("Disponible") && !c[4].equals("Prestado") && !c[4].equals("Mantenimiento")
+                    && !c[4].equals("Perdido") && !c[4].equals("Baja")) {
+                throw new IllegalArgumentException("Estado de ejemplar inválido: " + c[4]);
+            }
+            Ejemplar ejemplar = new Ejemplar(id, c[2], c[3]);
+            ejemplar.cambiarEstado(c[4]);
+            catalogo.insertarEjemplar(conexion, Integer.parseInt(c[1]), ejemplar);
+        }
     }
 }

@@ -1,14 +1,13 @@
-import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public class PoliticaPrestamo {
 
     private int diasPrestamo;
     private int maximoEjemplaresActivos;
-    private BigDecimal penalizacionPorDia;
+    private long penalizacionPorDia;
     private boolean bloquearPorPenalizacion;
 
-    public PoliticaPrestamo(int diasPrestamo, int maximoEjemplaresActivos, BigDecimal penalizacionPorDia, boolean bloquearPorPenalizacion) {
+    public PoliticaPrestamo(int diasPrestamo, int maximoEjemplaresActivos, long penalizacionPorDia, boolean bloquearPorPenalizacion) {
         this.diasPrestamo = diasPrestamo;
         this.maximoEjemplaresActivos = maximoEjemplaresActivos;
         this.penalizacionPorDia = penalizacionPorDia;
@@ -19,7 +18,7 @@ public class PoliticaPrestamo {
         return inicio.plusDays(diasPrestamo);
     }
 
-    public void actualizarReglas(int dias, int maximo, BigDecimal tarifa, boolean bloquear) {
+    public void actualizarReglas(int dias, int maximo, long tarifa, boolean bloquear) {
         this.diasPrestamo = dias;
         this.maximoEjemplaresActivos = maximo;
         this.penalizacionPorDia = tarifa;
@@ -34,7 +33,7 @@ public class PoliticaPrestamo {
         return maximoEjemplaresActivos;
     }
 
-    public BigDecimal getPenalizacionPorDia() {
+    public long getPenalizacionPorDia() {
         return penalizacionPorDia;
     }
 
