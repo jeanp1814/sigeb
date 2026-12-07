@@ -1,7 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
-import java.sql.SQLException;
 import java.util.ArrayList;
 
 public class VentanaPenalizaciones extends JFrame implements ActionListener {
@@ -28,7 +27,7 @@ public class VentanaPenalizaciones extends JFrame implements ActionListener {
         if (evento.getActionCommand().equals("Resolver") && opciones.getSelectedIndex() >= 0) {
             try {
                 servicio.resolverPenalizacion(ids.get(opciones.getSelectedIndex()));
-            } catch (SQLException error) {
+            } catch (ConexionBD.ErrorBD error) {
                 JOptionPane.showMessageDialog(this, error.getMessage());
             }
         }
@@ -44,7 +43,7 @@ public class VentanaPenalizaciones extends JFrame implements ActionListener {
                 opciones.addItem("Prestamo " + fila[1] + " - " + fila[2] + " - S/ " + fila[5]
                         + " - " + ((Boolean) fila[6] ? "Resuelta" : "Pendiente"));
             }
-        } catch (SQLException error) {
+        } catch (ConexionBD.ErrorBD error) {
             JOptionPane.showMessageDialog(this, error.getMessage());
         }
     }

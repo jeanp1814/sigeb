@@ -159,7 +159,7 @@ public class Biblioteca {
             return null;
         }
 
-        for (Libro libro : libros) {
+        for (Libro libro : getLibros()) {
             String valor = "";
 
             switch (tipo) {
@@ -365,6 +365,43 @@ public class Biblioteca {
         }
 
         System.out.println("Penalizacion no registrada.");
+    }
+
+    public void editarUsuario(int id, String nombres, String apellidos, String correo) {
+        for (Usuario usuario : usuarios) {
+            if (usuario.getIdUsuario() == id) {
+                usuario.actualizarDatos(nombres, apellidos, correo);
+                return;
+            }
+        }
+    }
+
+    public void actualizarPolitica(PoliticaPrestamo nueva) {
+        politica.actualizarReglas(nueva.getDiasPrestamo(), nueva.getMaximoEjemplaresActivos(),
+                nueva.getPenalizacionPorDia(), nueva.getBloquearPorPenalizacion());
+    }
+
+    public void editarAutor(Autor autor, String nombre) {
+        autor.actualizarDatos(nombre);
+    }
+
+    public void editarCategoria(Categoria categoria, String nombre, String descripcion) {
+        categoria.actualizarDatos(nombre, descripcion);
+    }
+
+    public void editarLibro(Libro libro, String titulo, String editorial, int año) {
+        libro.actualizarDatos(titulo, editorial, año);
+    }
+
+    public void asignarAutor(Libro libro, Autor autor) {
+        for (Autor actual : libro.getAutores()) {
+            if (actual.getIdAutor() == autor.getIdAutor()) return;
+        }
+        libro.agregarAutor(autor);
+    }
+
+    public void cambiarEstadoEjemplar(Ejemplar ejemplar, String estado) {
+        ejemplar.cambiarEstado(estado);
     }
 
     public String getNombre() {

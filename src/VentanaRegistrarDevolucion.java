@@ -1,8 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
-import java.math.BigDecimal;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 
@@ -44,7 +42,7 @@ public class VentanaRegistrarDevolucion extends JFrame implements ActionListener
                 idsAdministradores.add((Integer) fila[0]);
                 administradores.addItem((String) fila[1]);
             }
-        } catch (SQLException error) {
+        } catch (ConexionBD.ErrorBD error) {
             JOptionPane.showMessageDialog(this, error.getMessage());
         }
     }
@@ -60,12 +58,12 @@ public class VentanaRegistrarDevolucion extends JFrame implements ActionListener
             JOptionPane.showMessageDialog(this, "Fecha incorrecta: use AAAA-MM-DD"); return;
         }
         try {
-            BigDecimal monto = servicio.registrarDevolucion(idsDetalles.get(pendientes.getSelectedIndex()), devolucion,
+            long monto = servicio.registrarDevolucion(idsDetalles.get(pendientes.getSelectedIndex()), devolucion,
                     idsAdministradores.get(administradores.getSelectedIndex()), "Devolucion registrada");
             String mensaje = "Devolucion registrada";
-            if (monto.signum() > 0) mensaje += " - Penalizacion: S/ " + monto;
+            if (monto > 0) mensaje += " - Penalizacion: S/ " + Dinero.mostrar(monto);
             JOptionPane.showMessageDialog(this, mensaje); dispose();
-        } catch (SQLException error) {
+        } catch (ConexionBD.ErrorBD error) {
             JOptionPane.showMessageDialog(this, "No se registro: " + error.getMessage());
             cargarListas(); // muestra lo que realmente quedó guardado
         }

@@ -1,7 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
-import java.sql.SQLException;
 import java.util.ArrayList;
 
 public class VentanaConsultarPrestamos extends JFrame implements ActionListener {
@@ -39,7 +38,7 @@ public class VentanaConsultarPrestamos extends JFrame implements ActionListener 
                 listado.append("Prestamo: " + fila[0] + " | Lector: " + fila[3] + " | Ejemplar: " + fila[6]
                         + " | Limite: " + fila[8] + " | Devolucion: " + (fila[9] == null ? "pendiente" : fila[9]) + "\n");
             }
-        } catch (SQLException error) {
+        } catch (ConexionBD.ErrorBD error) {
             JOptionPane.showMessageDialog(this, error.getMessage());
         }
     }

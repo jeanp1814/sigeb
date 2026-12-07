@@ -1,25 +1,41 @@
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.nio.file.Path;
+import java.io.File;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
 
 public class AplicacionSIGEB {
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(AplicacionSIGEB::iniciar);
+        Connection conexion = null;
+        try {
+            conexion = ConexionBD.desdeEntorno().abrir();
+            new MigracionTxt().migrarSiEsNecesario(conexion, new File("."));
+            BibliotecaBD biblioteca = new BibliotecaBD(conexion);
+            PrestamoServicio servicio = new PrestamoServicio(conexion);
+            VentanaPrincipal ventana = new VentanaPrincipal(biblioteca, servicio);
+            final Connection activa = conexion;
+            ventana.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosing(WindowEvent evento) {
+                    cerrar(activa);
+                }
+            });
+        } catch (RuntimeException error) {
+            cerrar(conexion);
+            JOptionPane.showMessageDialog(null, "No se pudo abrir SIGEB.\n"
+                    + "Comprueba MySQL y ejecuta sql/01_tablas.sql una vez.\n" + error.getMessage(),
+                    "Error de inicio", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
-    private static void iniciar() {
-        PoliticaPrestamo politica = new PoliticaPrestamo(7, 3, new BigDecimal("1.50"), true);
-        Biblioteca biblioteca = new Biblioteca("SIGEB", politica);
-        PersistenciaSIGEB persistencia = new PersistenciaSIGEB(Path.of("."));
-
-        try {
-            persistencia.cargar(biblioteca);
-            new VentanaPrincipal(biblioteca, persistencia);
-        } catch (IOException error) {
-            JOptionPane.showMessageDialog(null, "No se pudieron cargar los datos.\n" + error.getMessage(),
-                    "Error de lectura", JOptionPane.ERROR_MESSAGE);
+    private static void cerrar(Connection conexion) {
+        if (conexion != null) {
+            try {
+                conexion.close();
+            } catch (SQLException error) {
+                System.err.println(error.getMessage());
+            }
         }
     }
 }
