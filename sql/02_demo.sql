@@ -1,6 +1,3 @@
--- Ejecutar una sola vez sobre una base de pruebas recién creada.
-START TRANSACTION;
-
 INSERT INTO usuarios (id_usuario, rol, documento, nombres, apellidos, correo, activo, codigo)
 VALUES (12, 'LECTOR', '00000012', 'Lucía', 'Rojas', 'lucia@example.test', 1, 'LEC-12'),
        (32, 'ADMINISTRADOR', '00000032', 'Ana', 'Paredes', 'ana@example.test', 1, 'ADM-32');
@@ -20,6 +17,5 @@ INSERT INTO detalles_prestamo (
 )
 VALUES (200, 80, 91, '2026-11-24', '2026-11-26', 32, 'Devolución registrada'),
        (201, 80, 92, '2026-11-24', NULL, NULL, '');
-INSERT INTO penalizaciones VALUES (1, 200, 'Devolución tardía', 2, '3.00', 0);
-
+INSERT INTO penalizaciones VALUES (1, 200, 'Devolución tardía', 2, 3.00, 0);
 COMMIT;

@@ -7,7 +7,6 @@ import java.sql.Statement;
 public class MigracionTxt {
     public void migrarSiEsNecesario(Connection conexion, File carpetaTxt) {
         try (Statement consulta = conexion.createStatement()) {
-            consulta.execute("SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@sql_mode, ''), 'NO_AUTO_VALUE_ON_ZERO')");
             conexion.setAutoCommit(false);
             try {
                 boolean completada;
@@ -41,11 +40,11 @@ public class MigracionTxt {
     }
 
     private boolean hayDatos(Statement consulta) {
-        try (ResultSet fila = consulta.executeQuery("SELECT EXISTS (SELECT 1 FROM usuarios) OR "
+        try (ResultSet fila = consulta.executeQuery("SELECT CASE WHEN EXISTS (SELECT 1 FROM usuarios) OR "
                 + "EXISTS (SELECT 1 FROM autores) OR EXISTS (SELECT 1 FROM categorias) "
                 + "OR EXISTS (SELECT 1 FROM libros) OR EXISTS (SELECT 1 FROM prestamos) OR "
                 + "EXISTS (SELECT 1 FROM politica_prestamo WHERE dias_prestamo <> 7 OR maximo_ejemplares_activos <> 3 "
-                + "OR penalizacion_por_dia <> 1.50 OR bloquear_por_penalizacion <> 1)")) {
+                + "OR penalizacion_por_dia <> 1.50 OR bloquear_por_penalizacion <> 1) THEN 1 ELSE 0 END")) {
             return fila.next() && fila.getInt(1) != 0;
         } catch (SQLException error) {
             throw new ConexionBD.ErrorBD(error);
