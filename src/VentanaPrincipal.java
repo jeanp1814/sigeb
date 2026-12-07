@@ -1,59 +1,36 @@
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.*;
-import java.io.IOException;
 
-public class VentanaPrincipal extends JFrame implements ActionListener {
-    private final Biblioteca biblioteca;
-    private final PersistenciaSIGEB persistencia;
-
-    private final JButton usuarios = new JButton("Usuarios");
-    private final JButton catalogo = new JButton("Catálogo e inventario");
-    private final JButton prestamos = new JButton("Préstamos y devoluciones");
-    private final JButton guardar = new JButton("Guardar datos");
-
-    public VentanaPrincipal(Biblioteca biblioteca, PersistenciaSIGEB persistencia) {
-        this.biblioteca = biblioteca;
-        this.persistencia = persistencia;
-
-        setTitle(biblioteca.getNombre());
+public class VentanaPrincipal extends JFrame {
+    public VentanaPrincipal(Biblioteca biblioteca, PrestamoServicio servicio) {
+        setTitle(biblioteca.getNombre() + " · MySQL");
         setSize(550, 300);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
         setDefaultCloseOperation(EXIT_ON_CLOSE);
+        add(new JLabel("Sistema de Gestión de Biblioteca", SwingConstants.CENTER), BorderLayout.NORTH);
 
-        JLabel titulo = new JLabel("Sistema de Gestión de Biblioteca", SwingConstants.CENTER);
-        add(titulo, BorderLayout.NORTH);
-
-        JPanel panel = new JPanel(new GridLayout(4, 1, 10, 10));
-        for (JButton boton : new JButton[]{usuarios, catalogo, prestamos, guardar}) {
-            boton.addActionListener(this);
-            panel.add(boton);
-        }
+        JPanel panel = new JPanel(new GridLayout(3, 1, 10, 10));
+        panel.add(boton("Usuarios", () -> new VentanaUsuarios(biblioteca).setVisible(true)));
+        panel.add(boton("Catálogo e inventario", () -> new VentanaCatalogo(biblioteca).setVisible(true)));
+        panel.add(boton("Préstamos y devoluciones", () -> new VentanaPrestamosDevoluciones(
+                servicio, evento -> ejecutar(() -> new VentanaPoliticaPrestamos(biblioteca)))));
         add(panel, BorderLayout.CENTER);
         setVisible(true);
     }
 
-    @Override
-    public void actionPerformed(ActionEvent evento) {
-        if (evento.getSource() == usuarios) {
-            new VentanaUsuarios(biblioteca).setVisible(true);
-        } else if (evento.getSource() == catalogo) {
-            new VentanaCatalogo(biblioteca).setVisible(true);
-        } else if (evento.getSource() == prestamos) {
-            new VentanaPrestamosDevoluciones(biblioteca);
-        } else if (evento.getSource() == guardar) {
-            guardarDatos();
-        }
+    private JButton boton(String texto, Runnable accion) {
+        JButton boton = new JButton(texto);
+        boton.addActionListener(evento -> ejecutar(accion));
+        return boton;
     }
 
-    private void guardarDatos() {
+    private void ejecutar(Runnable accion) {
         try {
-            persistencia.guardar(biblioteca);
-            JOptionPane.showMessageDialog(this, "Se guardaron los usuarios y la política de préstamos.");
-        } catch (IOException error) {
-            JOptionPane.showMessageDialog(this, "No se completó el guardado.\n" + error.getMessage(),
-                    "Error de escritura", JOptionPane.ERROR_MESSAGE);
+            accion.run();
+        } catch (ConexionBD.ErrorBD error) {
+            JOptionPane.showMessageDialog(this, "No se pudo consultar la base: " + error.getMessage(),
+                    "Error de base de datos", JOptionPane.ERROR_MESSAGE);
         }
     }
 }

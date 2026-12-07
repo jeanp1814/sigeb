@@ -1,180 +1,90 @@
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.nio.file.Path;
-import java.time.DateTimeException;
+import java.io.File;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
 
-final class PersistenciaPrestamos {
-    static final String PRESTAMOS = "prestamos.txt";
-    static final String DETALLES = "detalles.txt";
-    static final String PENALIZACIONES = "penalizaciones.txt";
-
-    private PersistenciaPrestamos() {
-    }
-
-    static void cargar(Path directorio, Biblioteca biblioteca) throws IOException {
-        Map<Integer, Usuario> usuarios = new HashMap<>();
-        Map<Integer, Ejemplar> ejemplares = new HashMap<>();
-        for (Usuario usuario : biblioteca.getUsuarios()) {
-            usuarios.put(usuario.getIdUsuario(), usuario);
-        }
-        for (Libro libro : biblioteca.getLibros()) {
-            for (Ejemplar ejemplar : libro.getEjemplares()) {
-                ejemplares.put(ejemplar.getIdEjemplar(), ejemplar);
-            }
-        }
-
-        Map<Integer, Prestamo> prestamos = cargarPrestamos(directorio, biblioteca, usuarios);
-        Map<Integer, DetallePrestamo> detalles = cargarDetalles(directorio, biblioteca, prestamos, usuarios, ejemplares);
-        cargarPenalizaciones(directorio, biblioteca, detalles);
-        for (Prestamo prestamo : prestamos.values()) {
-            if (prestamo.getDetalles().isEmpty()) {
-                throw new IOException("prestamos.txt: el préstamo " + prestamo.getIdPrestamo() + " no tiene detalles.");
-            }
-            biblioteca.incorporarPrestamo(prestamo);
-        }
-    }
-
-    private static Map<Integer, Prestamo> cargarPrestamos(Path directorio, Biblioteca biblioteca,
-            Map<Integer, Usuario> usuarios) throws IOException {
-        Map<Integer, Prestamo> prestamos = new LinkedHashMap<>();
-        Set<Integer> ids = new HashSet<>();
-        for (Prestamo prestamo : biblioteca.getPrestamos()) {
-            ids.add(prestamo.getIdPrestamo());
-        }
-        ArchivoTexto.leer(directorio.resolve(PRESTAMOS), 4, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            if (!ids.add(id)) {
-                throw new IllegalArgumentException("ID de préstamo repetido: " + id + ".");
-            }
-            Lector lector = usuario(usuarios, campos[2], Lector.class);
-            Administrador admin = usuario(usuarios, campos[3], Administrador.class);
-            prestamos.put(id, new Prestamo(id, fecha(campos[1]), lector, admin));
-        });
-        return prestamos;
-    }
-
-    private static Map<Integer, DetallePrestamo> cargarDetalles(Path directorio, Biblioteca biblioteca,
-            Map<Integer, Prestamo> prestamos, Map<Integer, Usuario> usuarios,
-            Map<Integer, Ejemplar> ejemplares) throws IOException {
-        Map<Integer, DetallePrestamo> detalles = new HashMap<>();
-        Set<Integer> ids = new HashSet<>();
-        Set<Ejemplar> pendientes = new HashSet<>();
-        for (Prestamo prestamo : biblioteca.getPrestamos()) {
-            for (DetallePrestamo detalle : prestamo.getDetalles()) {
-                ids.add(detalle.getIdDetalle());
-                if (detalle.getFechaDevolucion() == null) {
-                    pendientes.add(detalle.getEjemplar());
+public class PersistenciaPrestamos {
+    public void importar(Connection conexion, File carpeta) {
+        String[] nombres = {"prestamos.txt", "detalles.txt", "penalizaciones.txt"};
+        int[] columnas = {4, 7, 6};
+        for (int archivo = 0; archivo < nombres.length; archivo++) {
+            int numero = 0;
+            for (String[] c : ArchivoTexto.leer(new File(carpeta, nombres[archivo]), columnas[archivo])) {
+                numero++;
+                try {
+                    insertar(conexion, archivo, c);
+                } catch (RuntimeException error) {
+                    throw ArchivoTexto.errorFila(nombres[archivo], numero, error);
                 }
             }
         }
-        ArchivoTexto.leer(directorio.resolve(DETALLES), 7, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            if (!ids.add(id)) {
-                throw new IllegalArgumentException("ID de detalle repetido: " + id + ".");
-            }
-            Prestamo prestamo = ArchivoTexto.buscar(prestamos, campos[1], "préstamo de la carga");
-            Ejemplar ejemplar = ArchivoTexto.buscar(ejemplares, campos[2], "ejemplar");
-            LocalDate limite = fecha(campos[3]);
-            if (limite.isBefore(prestamo.getFechaPrestamo())) {
-                throw new IllegalArgumentException("La fecha límite es anterior al préstamo.");
-            }
-            DetallePrestamo detalle = new DetallePrestamo(id, ejemplar, limite);
-            if (campos[4].isEmpty()) {
-                if (!campos[5].isEmpty() || !campos[6].isEmpty()
-                        || !pendientes.add(ejemplar) || !"Prestado".equals(ejemplar.getEstado())) {
-                    throw new IllegalArgumentException("Estado o devolución incoherente para el ejemplar " + campos[2] + ".");
+        String sinDetalle = "SELECT p.id_prestamo FROM prestamos p "
+                + "WHERE NOT EXISTS (SELECT 1 FROM detalles_prestamo d WHERE d.id_prestamo = p.id_prestamo)";
+        if (existe(conexion, sinDetalle)) throw new ConexionBD.ErrorBD("Hay un préstamo importado sin detalles.");
+    }
+
+    private void insertar(Connection conexion, int archivo, String[] c) {
+        int id = Integer.parseInt(c[0]);
+        if (archivo == 0) {
+            int lector = Integer.parseInt(c[2]);
+            int admin = Integer.parseInt(c[3]);
+            validarRol(conexion, lector, "LECTOR");
+            validarRol(conexion, admin, "ADMINISTRADOR");
+            ConexionBD.cambiarUnaFila(conexion,
+                    "INSERT INTO prestamos (id_prestamo, fecha_prestamo, id_lector, id_admin_registro) VALUES (?, ?, ?, ?)",
+                    id, LocalDate.parse(c[1]).toString(), lector, admin);
+        } else if (archivo == 1) {
+            int prestamo = Integer.parseInt(c[1]);
+            int ejemplar = Integer.parseInt(c[2]);
+            LocalDate limite = LocalDate.parse(c[3]);
+            LocalDate devolucion = c[4].isEmpty() ? null : LocalDate.parse(c[4]);
+            Integer admin = c[5].isEmpty() ? null : Integer.valueOf(c[5]);
+            if (devolucion == null) {
+                if (admin != null || !c[6].isEmpty()
+                        || !existe(conexion, "SELECT id_ejemplar FROM ejemplares WHERE id_ejemplar = ? AND estado = 'Prestado'", ejemplar)
+                        || existe(conexion, "SELECT id_detalle FROM detalles_prestamo WHERE id_ejemplar = ? AND fecha_devolucion IS NULL", ejemplar)) {
+                    throw new IllegalArgumentException("El detalle pendiente no coincide con el estado del ejemplar.");
                 }
             } else {
-                LocalDate devolucion = fecha(campos[4]);
-                if (devolucion.isBefore(prestamo.getFechaPrestamo())) {
-                    throw new IllegalArgumentException("La devolución es anterior al préstamo.");
-                }
-                Administrador admin = usuario(usuarios, campos[5], Administrador.class);
-                detalle.registrarDevolucion(devolucion, admin, campos[6]);
+                if (admin == null) throw new IllegalArgumentException("Falta el administrador de la devolución.");
+                validarRol(conexion, admin, "ADMINISTRADOR");
             }
-            detalles.put(id, detalle);
-            prestamo.agregarDetalle(detalle);
-        });
-        return detalles;
-    }
-
-    private static void cargarPenalizaciones(Path directorio, Biblioteca biblioteca,
-            Map<Integer, DetallePrestamo> detalles) throws IOException {
-        Set<Integer> ids = new HashSet<>();
-        for (Prestamo prestamo : biblioteca.getPrestamos()) {
-            for (DetallePrestamo detalle : prestamo.getDetalles()) {
-                if (detalle.getPenalizacion() != null) {
-                    ids.add(detalle.getPenalizacion().getIdPenalizacion());
-                }
+            String fechaAnterior = "SELECT id_prestamo FROM prestamos WHERE id_prestamo = ? AND fecha_prestamo > ?";
+            if (existe(conexion, fechaAnterior, prestamo, limite.toString())
+                    || (devolucion != null && existe(conexion, fechaAnterior, prestamo, devolucion.toString())))
+                throw new IllegalArgumentException("Fecha anterior a la del préstamo.");
+            ConexionBD.cambiarUnaFila(conexion, "INSERT INTO detalles_prestamo "
+                    + "(id_detalle, id_prestamo, id_ejemplar, fecha_limite, fecha_devolucion, id_admin_devolucion, observacion) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)", id, prestamo, ejemplar, limite.toString(),
+                    devolucion == null ? null : devolucion.toString(), admin, c[6]);
+        } else {
+            int detalle = Integer.parseInt(c[1]);
+            int dias = Integer.parseInt(c[3]);
+            if (dias <= 0 || !existe(conexion,
+                    "SELECT id_detalle FROM detalles_prestamo WHERE id_detalle = ? AND fecha_devolucion IS NOT NULL", detalle)) {
+                throw new IllegalArgumentException("La penalización requiere una devolución y días positivos.");
             }
-        }
-        ArchivoTexto.leer(directorio.resolve(PENALIZACIONES), 6, campos -> {
-            int id = Integer.parseInt(campos[0]);
-            DetallePrestamo detalle = ArchivoTexto.buscar(detalles, campos[1], "detalle de la carga");
-            int dias = Integer.parseInt(campos[3]);
-            BigDecimal monto = new BigDecimal(campos[4]);
-            if (!ids.add(id) || detalle.getPenalizacion() != null) {
-                throw new IllegalArgumentException("Penalización repetida.");
-            }
-            if (detalle.getFechaDevolucion() == null || dias <= 0 || monto.signum() < 0) {
-                throw new IllegalArgumentException("La penalización requiere una devolución, días positivos y un monto no negativo.");
-            }
-            detalle.setPenalizacion(new Penalizacion(id, campos[2], dias, monto, ArchivoTexto.booleano(campos[5])));
-        });
-    }
-
-    private static <T extends Usuario> T usuario(Map<Integer, Usuario> usuarios, String id, Class<T> rol) {
-        Usuario usuario = ArchivoTexto.buscar(usuarios, id, "usuario");
-        if (!rol.isInstance(usuario)) {
-            throw new IllegalArgumentException("El usuario " + id + " debe ser " + rol.getSimpleName() + ".");
-        }
-        return rol.cast(usuario);
-    }
-
-    private static LocalDate fecha(String campo) {
-        try {
-            return LocalDate.parse(campo);
-        } catch (DateTimeException error) {
-            throw new IllegalArgumentException("Fecha inválida: " + campo + ".", error);
+            ConexionBD.cambiarUnaFila(conexion, "INSERT INTO penalizaciones "
+                    + "(id_penalizacion, id_detalle, motivo, dias_retraso, monto, resuelta) VALUES (?, ?, ?, ?, ?, ?)",
+                    id, detalle, c[2], dias, Dinero.mostrar(Dinero.leer(c[4])), ArchivoTexto.booleano(c[5]) ? 1 : 0);
         }
     }
 
-    static void guardar(Path directorio, Biblioteca biblioteca) throws IOException {
-        ArchivoTexto.escribir(directorio.resolve(PRESTAMOS), salida -> {
-            for (Prestamo prestamo : biblioteca.getPrestamos()) {
-                ArchivoTexto.fila(salida, prestamo.getIdPrestamo(), prestamo.getFechaPrestamo(),
-                        prestamo.getLector().getIdUsuario(), prestamo.getRegistradoPor().getIdUsuario());
+    private void validarRol(Connection conexion, int id, String rol) {
+        if (!existe(conexion, "SELECT id_usuario FROM usuarios WHERE id_usuario = ? AND rol = ?", id, rol))
+            throw new IllegalArgumentException("El usuario " + id + " debe tener rol " + rol + ".");
+    }
+
+    private boolean existe(Connection conexion, String sql, Object... valores) {
+        try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            for (int i = 0; i < valores.length; i++) consulta.setObject(i + 1, valores[i]);
+            try (ResultSet fila = consulta.executeQuery()) {
+                return fila.next();
             }
-        });
-        ArchivoTexto.escribir(directorio.resolve(DETALLES), salida -> {
-            for (Prestamo prestamo : biblioteca.getPrestamos()) {
-                for (DetallePrestamo detalle : prestamo.getDetalles()) {
-                    LocalDate devolucion = detalle.getFechaDevolucion();
-                    ArchivoTexto.fila(salida, detalle.getIdDetalle(), prestamo.getIdPrestamo(),
-                            detalle.getEjemplar().getIdEjemplar(), detalle.getFechaLimite(),
-                            devolucion == null ? "" : devolucion,
-                            devolucion == null ? "" : detalle.getDevueltoPor().getIdUsuario(),
-                            detalle.getObservacion());
-                }
-            }
-        });
-        ArchivoTexto.escribir(directorio.resolve(PENALIZACIONES), salida -> {
-            for (Prestamo prestamo : biblioteca.getPrestamos()) {
-                for (DetallePrestamo detalle : prestamo.getDetalles()) {
-                    Penalizacion penalizacion = detalle.getPenalizacion();
-                    if (penalizacion != null) {
-                        ArchivoTexto.fila(salida, penalizacion.getIdPenalizacion(), detalle.getIdDetalle(),
-                                penalizacion.getMotivo(), penalizacion.getDiasRetraso(), penalizacion.getMonto(),
-                                penalizacion.getResuelta());
-                    }
-                }
-            }
-        });
+        } catch (SQLException error) {
+            throw new ConexionBD.ErrorBD(error);
+        }
     }
 }

@@ -1,7 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
-import java.sql.SQLException;
 import java.util.ArrayList;
 
 public class VentanaRegistrarPrestamo extends JFrame implements ActionListener {
@@ -42,7 +41,7 @@ public class VentanaRegistrarPrestamo extends JFrame implements ActionListener {
             llenar(lectores, idsLectores, servicio.lectoresActivos());
             llenar(administradores, idsAdministradores, servicio.administradoresActivos());
             llenar(ejemplares, idsEjemplares, servicio.ejemplaresDisponibles());
-        } catch (SQLException error) {
+        } catch (ConexionBD.ErrorBD error) {
             JOptionPane.showMessageDialog(this, error.getMessage());
         }
     }
@@ -79,7 +78,7 @@ public class VentanaRegistrarPrestamo extends JFrame implements ActionListener {
                     idsAdministradores.get(administradores.getSelectedIndex()), seleccionados);
             JOptionPane.showMessageDialog(this, "Prestamo registrado: " + idPrestamo);
             dispose();
-        } catch (SQLException error) {
+        } catch (ConexionBD.ErrorBD error) {
             JOptionPane.showMessageDialog(this, "No se registro: " + error.getMessage());
             cargarListas(); // muestra lo que realmente quedó guardado
         }

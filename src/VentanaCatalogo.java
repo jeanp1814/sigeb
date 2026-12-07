@@ -22,14 +22,22 @@ public class VentanaCatalogo extends JFrame {
         listado.setEditable(false);
         add(new JScrollPane(listado), BorderLayout.CENTER);
         add(acciones, BorderLayout.SOUTH);
-        secciones.addActionListener(e -> cambiarSeccion());
-        cambiarSeccion();
+        secciones.addActionListener(e -> ejecutar(this::cambiarSeccion));
+        ejecutar(this::cambiarSeccion);
     }
 
     private void boton(String nombre, Runnable accion) {
         JButton b = new JButton(nombre);
-        b.addActionListener(e -> accion.run());
+        b.addActionListener(e -> ejecutar(accion));
         acciones.add(b);
+    }
+
+    private void ejecutar(Runnable accion) {
+        try {
+            accion.run();
+        } catch (ConexionBD.ErrorBD error) {
+            aviso("No se pudo completar la operación: " + error.getMessage());
+        }
     }
 
     private void cambiarSeccion() {
@@ -66,12 +74,12 @@ public class VentanaCatalogo extends JFrame {
             for (Libro l : biblioteca.getLibros()) if (l.getIsbn().equals(isbn)) { aviso("ISBN repetido"); return; }
             String titulo = pedir("Título:"); if (titulo == null) return;
             String editorial = pedir("Editorial:"); if (editorial == null) return;
-            int anio = numero("Año publicación:");
+            int año = numero("Año publicación:");
             Categoria c = categoria(numero("ID categoría (consulte la sección Categorías):"));
             if (c == null) { aviso("Categoría no encontrada"); return; }
-            biblioteca.registrarLibro(new Libro(id, isbn, titulo, editorial, anio, c));
+            biblioteca.registrarLibro(new Libro(id, isbn, titulo, editorial, año, c));
             mostrar(); aviso("Libro registrado");
-        } catch (Exception ex) { error(); }
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void actualizarLibro() {
@@ -80,10 +88,10 @@ public class VentanaCatalogo extends JFrame {
             if (l == null) { aviso("Libro no encontrado"); return; }
             String titulo = pedir("Nuevo título:"); if (titulo == null) return;
             String editorial = pedir("Nueva editorial:"); if (editorial == null) return;
-            int anio = numero("Nuevo año:");
-            l.actualizarDatos(titulo, editorial, anio);
+            int año = numero("Nuevo año:");
+            biblioteca.editarLibro(l, titulo, editorial, año);
             mostrar(); aviso("Libro actualizado");
-        } catch (Exception ex) { error(); }
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void asignarAutor() {
@@ -91,9 +99,9 @@ public class VentanaCatalogo extends JFrame {
             Libro l = libro(numero("ID libro (consulte la sección Libros):"));
             Autor a = autor(numero("ID autor (consulte la sección Autores):"));
             if (l == null || a == null) { aviso("Libro o autor no encontrado"); return; }
-            if (!l.getAutores().contains(a)) l.agregarAutor(a);
+            biblioteca.asignarAutor(l, a);
             mostrar(); aviso("Autor asignado");
-        } catch (Exception ex) { error(); }
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void registrarAutor() {
@@ -102,7 +110,7 @@ public class VentanaCatalogo extends JFrame {
             if (autor(id) != null) { aviso("ID repetido"); return; }
             String nombre = pedir("Nombre completo:"); if (nombre == null) return;
             biblioteca.registrarAutor(new Autor(id, nombre)); mostrar(); aviso("Autor registrado");
-        } catch (Exception ex) { error(); }
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void actualizarAutor() {
@@ -110,8 +118,8 @@ public class VentanaCatalogo extends JFrame {
             Autor a = autor(numero("ID autor:"));
             if (a == null) { aviso("Autor no encontrado"); return; }
             String nombre = pedir("Nuevo nombre:"); if (nombre == null) return;
-            a.actualizarDatos(nombre); mostrar(); aviso("Autor actualizado");
-        } catch (Exception ex) { error(); }
+            biblioteca.editarAutor(a, nombre); mostrar(); aviso("Autor actualizado");
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void registrarCategoria() {
@@ -121,7 +129,7 @@ public class VentanaCatalogo extends JFrame {
             String nombre = pedir("Nombre:"); if (nombre == null) return;
             String desc = pedir("Descripción:"); if (desc == null) return;
             biblioteca.registrarCategoria(new Categoria(id, nombre, desc)); mostrar(); aviso("Categoría registrada");
-        } catch (Exception ex) { error(); }
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void actualizarCategoria() {
@@ -130,8 +138,8 @@ public class VentanaCatalogo extends JFrame {
             if (c == null) { aviso("Categoría no encontrada"); return; }
             String nombre = pedir("Nuevo nombre:"); if (nombre == null) return;
             String desc = pedir("Nueva descripción:"); if (desc == null) return;
-            c.actualizarDatos(nombre, desc); mostrar(); aviso("Categoría actualizada");
-        } catch (Exception ex) { error(); }
+            biblioteca.editarCategoria(c, nombre, desc); mostrar(); aviso("Categoría actualizada");
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void agregarEjemplar() {
@@ -146,7 +154,7 @@ public class VentanaCatalogo extends JFrame {
             String ubicacion = pedir("Ubicación:"); if (ubicacion == null) return;
             biblioteca.registrarEjemplar(l, new Ejemplar(id, codigo, ubicacion));
             mostrar(); aviso("Ejemplar agregado");
-        } catch (Exception ex) { error(); }
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void cambiarEstado() {
@@ -157,12 +165,14 @@ public class VentanaCatalogo extends JFrame {
                 aviso("Registre la devolución antes de cambiar el estado.");
                 return;
             }
-            String[] opciones = {"Disponible", "Prestado", "Mantenimiento", "Perdido"};
+            String[] opciones = biblioteca instanceof BibliotecaBD
+                ? new String[]{"Disponible", "Mantenimiento", "Perdido", "Baja"}
+                : new String[]{"Disponible", "Prestado", "Mantenimiento", "Perdido"};
             String estado = (String) JOptionPane.showInputDialog(this, "Nuevo estado:",
                 "Estado", JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[0]);
             if (estado == null) return;
-            e.cambiarEstado(estado); mostrar(); aviso("Estado actualizado");
-        } catch (Exception ex) { error(); }
+            biblioteca.cambiarEstadoEjemplar(e, estado); mostrar(); aviso("Estado actualizado");
+        } catch (NumberFormatException ex) { error(); }
     }
 
     private void mostrar() {
