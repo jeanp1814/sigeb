@@ -1,15 +1,16 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
+import java.sql.SQLException;
 import java.util.ArrayList;
 
 public class VentanaPenalizaciones extends JFrame implements ActionListener {
-    private Biblioteca biblioteca;
+    private PrestamoServicio servicio;
     private JComboBox<String> opciones = new JComboBox<>();
-    private ArrayList<Penalizacion> penalizaciones = new ArrayList<>();
+    private ArrayList<Integer> ids = new ArrayList<>();
 
-    public VentanaPenalizaciones(Biblioteca biblioteca) {
-        this.biblioteca = biblioteca;
+    public VentanaPenalizaciones(PrestamoServicio servicio) {
+        this.servicio = servicio;
         setTitle("SIGEB - Penalizaciones");
         setSize(700, 450);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -25,22 +26,26 @@ public class VentanaPenalizaciones extends JFrame implements ActionListener {
     @Override
     public void actionPerformed(ActionEvent evento) {
         if (evento.getActionCommand().equals("Resolver") && opciones.getSelectedIndex() >= 0) {
-            biblioteca.resolverPenalizacion(penalizaciones.get(opciones.getSelectedIndex()));
-        }
-        mostrar();
-    }
-    private void mostrar() {
-        opciones.removeAllItems(); penalizaciones.clear();
-        for (Prestamo prestamo : biblioteca.getPrestamos()) {
-            for (DetallePrestamo detalle : prestamo.getDetalles()) {
-                Penalizacion penalizacion = detalle.getPenalizacion();
-                if (penalizacion != null) {
-                    penalizaciones.add(penalizacion);
-                    opciones.addItem("Prestamo " + prestamo.getIdPrestamo() + " - "
-                            + prestamo.getLector().getNombres() + " - S/ " + penalizacion.getMonto()
-                            + " - " + (penalizacion.getResuelta() ? "Resuelta" : "Pendiente"));
-                }
+            try {
+                servicio.resolverPenalizacion(ids.get(opciones.getSelectedIndex()));
+            } catch (SQLException error) {
+                JOptionPane.showMessageDialog(this, error.getMessage());
             }
+        }
+        mostrar(); // vuelve a leer la base
+    }
+
+    // Cada fila: {id, id préstamo, lector, código, días, monto, resuelta}
+    private void mostrar() {
+        opciones.removeAllItems(); ids.clear();
+        try {
+            for (Object[] fila : servicio.penalizaciones()) {
+                ids.add((Integer) fila[0]);
+                opciones.addItem("Prestamo " + fila[1] + " - " + fila[2] + " - S/ " + fila[5]
+                        + " - " + ((Boolean) fila[6] ? "Resuelta" : "Pendiente"));
+            }
+        } catch (SQLException error) {
+            JOptionPane.showMessageDialog(this, error.getMessage());
         }
     }
 }
